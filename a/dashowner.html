@@ -1721,5 +1721,107 @@ document.addEventListener('touchmove', e => {
 });
 </script>
 
+  <!-- Batasi input tanggal: maksimal hari ini (tanggal lokal perangkat). -->
+  <script>
+    (function () {
+      "use strict";
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function todayDateStr() {
+        var d = new Date();
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      }
+
+      function todayDateTimeStr() {
+        // End of today so any time today is allowed, but future days are blocked.
+        return todayDateStr() + "T23:59";
+      }
+
+      function maxFor(input) {
+        if (!input || !input.type) return null;
+        // Opt-out for fields that legitimately need future dates (e.g. due dates).
+        if (input.getAttribute("data-allow-future") === "true") return null;
+        if (input.hasAttribute("data-allow-future")) return null;
+        if (input.type === "date") return todayDateStr();
+        if (input.type === "datetime-local") return todayDateTimeStr();
+        return null;
+      }
+
+      function isDateInput(node) {
+        return node && node.tagName && node.tagName.toLowerCase() === "input" &&
+          (node.type === "date" || node.type === "datetime-local");
+      }
+
+      function apply(input) {
+        var max = maxFor(input);
+        if (!max) {
+          // If opt-out is active, remove a previously applied max so future dates are allowed.
+          if (input && (input.getAttribute("data-allow-future") === "true" || input.hasAttribute("data-allow-future"))) {
+            input.removeAttribute("max");
+          }
+          return;
+        }
+        if (input.getAttribute("max") !== max) input.setAttribute("max", max);
+        if (input.value && input.value > max) {
+          input.value = max;
+        }
+      }
+
+      function applyAll(root) {
+        var scope = root && root.querySelectorAll ? root : document;
+        var inputs = scope.querySelectorAll('input[type="date"], input[type="datetime-local"]');
+        for (var i = 0; i < inputs.length; i++) apply(inputs[i]);
+        if (isDateInput(root)) apply(root);
+      }
+
+      function init() {
+        applyAll(document);
+
+        // Refresh periodically so the limit stays current in long-running sessions.
+        setInterval(function () {
+          applyAll(document);
+        }, 30 * 1000);
+
+        document.addEventListener("focusin", function (e) {
+          if (isDateInput(e.target)) apply(e.target);
+        }, true);
+
+        document.addEventListener("change", function (e) {
+          if (isDateInput(e.target)) apply(e.target);
+        }, true);
+
+        document.addEventListener("input", function (e) {
+          var t = e.target;
+          if (!isDateInput(t)) return;
+          var max = maxFor(t);
+          if (max && t.value && t.value > max) t.value = max;
+        }, true);
+
+        if (typeof MutationObserver !== "undefined" && document.documentElement) {
+          var obs = new MutationObserver(function (mutations) {
+            for (var i = 0; i < mutations.length; i++) {
+              var added = mutations[i].addedNodes || [];
+              for (var j = 0; j < added.length; j++) {
+                var node = added[j];
+                if (!node || node.nodeType !== 1) continue;
+                if (isDateInput(node)) apply(node);
+                if (node.querySelectorAll) applyAll(node);
+              }
+            }
+          });
+          obs.observe(document.documentElement, { childList: true, subtree: true });
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+    })();
+  </script>
 </body>
 </html>
